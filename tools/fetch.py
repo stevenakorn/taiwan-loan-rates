@@ -1,5 +1,5 @@
 """從央行公開資料抓利率，寫成 update.py 要的格式。用法: python3 tools/fetch.py <輸出資料夾>"""
-import sys,re,io,json,html,hashlib,urllib.request,zipfile,os
+import sys,re,io,csv,html,hashlib,urllib.request,zipfile,os
 from xml.etree import ElementTree as ET
 from urllib.parse import urljoin
 D=sys.argv[1]
@@ -8,15 +8,19 @@ def get(u):
     return urllib.request.urlopen(r,timeout=90).read()
 def save(f,rows):
     b='\n'.join(rows); open(os.path.join(D,f),'w',encoding='utf8').write('sha='+hashlib.sha256(b.encode()).hexdigest()+'\n'+b)
-# 每日牌告
-raw=get('https://cpx.cbc.gov.tw/api/OpenData/DataSet?set_id=9464&index=0').decode('utf8')
+# 每日牌告：先用 CSV，失敗或空白才用 API（API 偶爾會回傳空白）
+def from_csv():
+    t=get('https://www.cbc.gov.tw/public/data/OpenData/Rate.csv').decode('utf-8-sig')
+    return [[c.strip() for c in r] for r in csv.reader(io.StringIO(t)) if len(r)>=14 and r[0].strip().isdigit()]
+def from_api():
+    t=get('https://cpx.cbc.gov.tw/api/OpenData/DataSet?set_id=9464&index=0').decode('utf-8-sig')
+    return [[html.unescape(m[1] or '').strip() for m in re.findall(r'<Key>(.*?)</Key><Value(?:>(.*?)</Value>|[^>]*/>)',x)] for x in t.split('<ArrayOfKeyValueOfstringstring>')[1:]]
 R=[]
-if raw.lstrip().startswith('<'):
-    for x in raw.split('<ArrayOfKeyValueOfstringstring>')[1:]:
-        R.append([html.unescape(m[1] or '').strip() for m in re.findall(r'<Key>(.*?)</Key><Value(?:>(.*?)</Value>|[^>]*/>)',x)])
-else:
-    j=json.loads(raw)
-    for x in j: R.append([str((q.get('Value') if 'Value' in q else '') or '').strip() for q in x] if isinstance(x,list) else [str(v or '').strip() for v in x.values()])
+for name,f in (('CSV',from_csv),('API',from_api)):
+    try: R=f()
+    except Exception as e: print('WARN',name,repr(e))
+    print(name,len(R),'筆')
+    if len(R)>=1000: break
 if len(R)<1000: sys.exit(f'STOP 央行資料筆數異常 {len(R)}')
 B={};K={'61':0,'73':1,'62':2};post=''
 for r in R:
