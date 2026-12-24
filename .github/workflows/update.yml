@@ -21,7 +21,7 @@ jobs:
           python3 tools/fetch.py "$RUNNER_TEMP/w"
           python3 tools/update.py "$RUNNER_TEMP/w"
           cp "$RUNNER_TEMP/w/rates.json" "$RUNNER_TEMP/w/monthly.json" "$RUNNER_TEMP/w/history.csv" data/
-      - name: 抓取聯徵、集保、銀行局資料
+      - name: 抓取聯徵、集保資料
         id: extra
         continue-on-error: true
         run: python3 tools/extra.py data

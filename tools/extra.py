@@ -1,9 +1,8 @@
-"""抓聯徵中心、集保結算所、銀行局的公開資料，寫成 data/market.json 與 data/prepay.json。
+"""抓聯徵中心、集保結算所的公開資料，寫成 data/market.json。
 用法: python3 tools/extra.py <data 資料夾>。每個來源各自檢查，不合格就保留舊資料，不影響其他來源。"""
-import sys,os,re,io,csv,json,time,datetime,urllib.request
+import sys,os,re,json,time,datetime,urllib.request
 D=sys.argv[1] if len(sys.argv)>1 else 'data'
 JCIC='https://www.jcic.org.tw/openapi/api/';TDCC='https://openapi.tdcc.com.tw/v1/opendata/'
-BANK='https://www.banking.gov.tw/webdowndoc?file=/stat/itopendata/banking11828.csv'
 def get(u):
     for k in range(3):
         try:
@@ -59,13 +58,6 @@ def taibir():
         o[k]=f(R[-1]);o[k+'0']=f(R[0]);d=[f'{x[:4]}/{x[4:6]}/{x[6:]}' for x in (R[-1]['資料日期'],R[0]['資料日期'])]
         need(o.setdefault('d',d)==d,'初級與次級日期不一致')
     return {'asof':o['d'][0],'from':o['d'][1],'days':T,**{k:o[k] for k in ('p','p0','s','s0')}}
-def prepay():
-    b=get(BANK)
-    try: t=b.decode('utf-8-sig')
-    except UnicodeDecodeError: t=b.decode('big5',errors='replace')
-    R=[r for r in csv.reader(io.StringIO(t)) if len(r)==8 and r[0].strip().isdigit()];need(len(R)>=30,f'違約金表只有 {len(R)} 家，內容開頭 {t[:120]!r}')
-    c=lambda s:re.sub(r'\s*\n\s*','\n',s.replace('\r','').strip())
-    return {'asof':max('/'.join(x.strip() for x in r[5:8]) for r in R),'banks':[[r[1].strip()]+[c(x) for x in r[2:5]] for r in R]}
 M=load('market.json')
 for k,f in (('mort',mort),('credit',credit),('car',car),('ltv',ltv),('taibir',taibir)):
     try:
@@ -73,9 +65,6 @@ for k,f in (('mort',mort),('credit',credit),('car',car),('ltv',ltv),('taibir',ta
         M[k]=v;print('OK',k,key(v))
     except Exception as e: print('::warning::'+k,'保留舊資料:',repr(e)[:300])
 if M: save('market.json',M)
-try:
-    v=prepay();o=load('prepay.json');need(not o or v['asof']>=o['asof'],'比現有資料舊');save('prepay.json',v);print('OK prepay',v['asof'],len(v['banks']))
-except Exception as e: print('::warning::prepay 保留舊資料:',repr(e)[:300])
 # 太久沒更新才讓流程顯示失敗，提醒網站主人
 now=datetime.date.today();bad=[k for k in ('mort','credit','car','ltv','taibir') if k not in M]
 if 'taibir' in M and (now-datetime.date(*map(int,M['taibir']['asof'].split('/')))).days>20: bad.append('taibir 過舊')
