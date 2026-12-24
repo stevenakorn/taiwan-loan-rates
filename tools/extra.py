@@ -63,7 +63,7 @@ def prepay():
     b=get(BANK)
     try: t=b.decode('utf-8-sig')
     except UnicodeDecodeError: t=b.decode('big5',errors='replace')
-    R=[r for r in csv.reader(io.StringIO(t)) if len(r)==8 and r[0].strip().isdigit()];need(len(R)>=30,f'違約金表只有 {len(R)} 家')
+    R=[r for r in csv.reader(io.StringIO(t)) if len(r)==8 and r[0].strip().isdigit()];need(len(R)>=30,f'違約金表只有 {len(R)} 家，內容開頭 {t[:120]!r}')
     c=lambda s:re.sub(r'\s*\n\s*','\n',s.replace('\r','').strip())
     return {'asof':max('/'.join(x.strip() for x in r[5:8]) for r in R),'banks':[[r[1].strip()]+[c(x) for x in r[2:5]] for r in R]}
 M=load('market.json')
@@ -71,11 +71,11 @@ for k,f in (('mort',mort),('credit',credit),('car',car),('ltv',ltv),('taibir',ta
     try:
         v=f();o=M.get(k);key=lambda x:x.get('ym') or x.get('asof');need(not o or key(v)>=key(o),'比現有資料舊')
         M[k]=v;print('OK',k,key(v))
-    except Exception as e: print('WARN',k,'保留舊資料:',repr(e))
+    except Exception as e: print('::warning::'+k,'保留舊資料:',repr(e)[:300])
 if M: save('market.json',M)
 try:
     v=prepay();o=load('prepay.json');need(not o or v['asof']>=o['asof'],'比現有資料舊');save('prepay.json',v);print('OK prepay',v['asof'],len(v['banks']))
-except Exception as e: print('WARN prepay 保留舊資料:',repr(e))
+except Exception as e: print('::warning::prepay 保留舊資料:',repr(e)[:300])
 # 太久沒更新才讓流程顯示失敗，提醒網站主人
 now=datetime.date.today();bad=[k for k in ('mort','credit','car','ltv','taibir') if k not in M]
 if 'taibir' in M and (now-datetime.date(*map(int,M['taibir']['asof'].split('/')))).days>20: bad.append('taibir 過舊')
